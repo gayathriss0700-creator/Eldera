@@ -9,15 +9,22 @@ const API_BASE_URL = configuredApiUrl
 
 export async function apiRequest(path, { method = 'GET', body } = {}) {
   let response;
-  try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
-      method,
-      credentials: 'include',
-      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body)
-    });
-  } catch {
-    throw new Error(`Cannot reach the Eldera API at ${API_BASE_URL}. Verify the backend is deployed, its health endpoint is available, and its CORS allow-list includes this frontend origin.`);
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      response = await fetch(`${API_BASE_URL}${path}`, {
+        method,
+        credentials: 'include',
+        headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(60000)
+      });
+      break;
+    } catch {
+      if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 4000));
+    }
+  }
+  if (!response) {
+    throw new Error(`Cannot reach the Eldera API at ${API_BASE_URL}. The Render backend may be starting. Wait a moment and try again.`);
   }
 
   let data;
